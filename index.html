@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GuitarNote — Nota Avı</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;900&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#7c5cfc">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GuitarNote">
+    <meta name="description" content="Gitar çalarken notaları tahmin et! Mikrofon ile gerçek zamanlı nota tanıma oyunu.">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #13131c;
+            --surface2: #1c1c2e;
+            --border: rgba(255,255,255,0.07);
+            --accent: #7c5cfc;
+            --accent2: #fc5c7d;
+            --green: #2ede8f;
+            --yellow: #ffd166;
+            --cyan: #06d6f7;
+            --text: #f0f0ff;
+            --muted: #6b6b8a;
+            --radius: 20px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            padding-bottom: 30px;
+        }
+
+        /* Arka plan ışıltısı */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -200px; left: 50%;
+            transform: translateX(-50%);
+            width: 600px; height: 400px;
+            background: radial-gradient(ellipse, rgba(124,92,252,0.15) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* === HEADER === */
+        .app-header {
+            width: 100%; max-width: 430px;
+            padding: 18px 20px 10px;
+            display: flex; align-items: center; justify-content: space-between;
+            position: relative; z-index: 1;
+        }
+        .app-logo {
+            font-family: 'Space Mono', monospace;
+            font-size: 18px; font-weight: 700;
+            background: linear-gradient(135deg, var(--accent), var(--cyan));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            letter-spacing: -1px;
+        }
+        .app-logo span { font-size: 22px; }
+
+        /* === MODE TABS === */
+        .mode-scroll {
+            width: 100%; max-width: 430px;
+            overflow-x: auto; overflow-y: hidden;
+            padding: 10px 20px;
+            display: flex; gap: 10px;
+            scrollbar-width: none;
+            position: relative; z-index: 1;
+        }
+        .mode-scroll::-webkit-scrollbar { display: none; }
+
+        .mode-tab {
+            flex-shrink: 0;
+            background: var(--surface);
+            border: 1.5px solid var(--border);
+            color: var(--muted);
+            padding: 10px 18px;
+            border-radius: 50px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 13px; font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s;
+            white-space: nowrap;
+        }
+        .mode-tab.active {
+            background: linear-gradient(135deg, var(--accent), #5a3fcc);
+            color: white;
+            border-color: var(--accent);
+            box-shadow: 0 4px 20px rgba(124,92,252,0.4);
+        }
+        .mode-tab:active { transform: scale(0.94); }
+
+        /* === MAIN CARD AREA === */
+        .main-area {
+            width: 100%; max-width: 430px;
+            padding: 0 16px;
+            display: flex; flex-direction: column; gap: 12px;
+            position: relative; z-index: 1;
+        }
+
+        /* === STATS ROW === */
+        .stats-row {
+            display: grid; grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+        }
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 12px 10px;
+            text-align: center;
+        }
+        .stat-card .val {
+            font-family: 'Space Mono', monospace;
+            font-size: 22px; font-weight: 700;
+        }
+        .stat-card .lbl {
+            font-size: 10px; font-weight: 600;
+            color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+            margin-top: 2px;
+        }
+        .stat-puan .val { color: var(--yellow); }
+        .stat-kombo .val { color: var(--accent2); }
+        .stat-sure .val { color: var(--cyan); }
+        .stat-sure { display: none; }
+
+        /* === HEDEF NOTA === */
+        .target-card {
+            background: var(--surface);
+            border: 1.5px solid rgba(124,92,252,0.3);
+            border-radius: var(--radius);
+            padding: 22px 20px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s;
+        }
+        .target-card::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: radial-gradient(circle at 50% 0%, rgba(124,92,252,0.08), transparent 70%);
+            pointer-events: none;
+        }
+        .target-card.correct {
+            border-color: var(--green);
+            background: rgba(46,222,143,0.08);
+        }
+        .target-card.correct::before {
+            background: radial-gradient(circle at 50% 0%, rgba(46,222,143,0.12), transparent 70%);
+        }
+        .target-lbl {
+            font-size: 11px; font-weight: 700; letter-spacing: 2px;
+            color: var(--accent); text-transform: uppercase; margin-bottom: 8px;
+        }
+        .target-note-display {
+            font-family: 'Space Mono', monospace;
+            font-size: 72px; font-weight: 700;
+            line-height: 1;
+            background: linear-gradient(135deg, #fff 30%, rgba(255,255,255,0.5));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            transition: all 0.25s;
+        }
+        .target-card.correct .target-note-display {
+            background: linear-gradient(135deg, var(--green), #1aac6e);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .next-notes-row {
+            margin-top: 10px;
+            font-size: 12px; color: var(--cyan);
+            background: rgba(6,214,247,0.08);
+            border-radius: 8px; padding: 6px 12px;
+            display: none;
+        }
+
+        /* === ÇALAN NOTA === */
+        .current-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+        }
+        .current-lbl {
+            font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+            color: var(--muted); text-transform: uppercase; margin-bottom: 12px;
+        }
+
+        /* Dizek */
+        .staff-wrap {
+            background: #f8f4e8;
+            border-radius: 12px;
+            height: 100px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+        #staff-svg { width: 100%; height: 100%; }
+
+        .current-note-big {
+            font-family: 'Space Mono', monospace;
+            font-size: 42px; font-weight: 700;
+            color: var(--muted);
+            text-align: center;
+            transition: color 0.2s;
+            margin: 6px 0;
+        }
+        .current-note-big.active { color: var(--text); }
+
+        .progress-wrap {
+            background: rgba(255,255,255,0.06);
+            border-radius: 50px;
+            height: 8px; overflow: hidden;
+            margin-top: 8px;
+        }
+        #progress-bar {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, var(--accent), var(--cyan));
+            border-radius: 50px;
+            transition: width 0.05s linear;
+        }
+
+        /* === AYARLAR === */
+        .settings-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            display: flex; flex-direction: column; gap: 14px;
+        }
+        .setting-row { display: flex; flex-direction: column; gap: 6px; }
+        .setting-lbl {
+            font-size: 12px; font-weight: 600; color: var(--muted);
+            display: flex; align-items: center; gap: 6px;
+        }
+        .setting-lbl span { font-size: 14px; }
+
+        select {
+            background: var(--surface2);
+            color: var(--text);
+            border: 1.5px solid rgba(124,92,252,0.3);
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 13px;
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%236b6b8a'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            cursor: pointer;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%; height: 6px;
+            border-radius: 3px;
+            background: var(--surface2);
+            outline: none;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px; height: 20px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 8px rgba(124,92,252,0.6);
+            cursor: pointer;
+        }
+
+        #egzersiz-ayar { display: none; }
+
+        /* === START BUTTON === */
+        #start-btn {
+            background: linear-gradient(135deg, var(--accent), #5a3fcc);
+            color: white;
+            border: none;
+            padding: 18px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 17px; font-weight: 700;
+            border-radius: 16px;
+            cursor: pointer;
+            width: 100%;
+            letter-spacing: 0.5px;
+            box-shadow: 0 8px 30px rgba(124,92,252,0.4);
+            transition: all 0.2s;
+            position: relative; overflow: hidden;
+        }
+        #start-btn::after {
+            content: '';
+            position: absolute; top: 0; left: -100%; width: 60%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+            animation: shimmer 2.5s infinite;
+        }
+        @keyframes shimmer { to { left: 150%; } }
+        #start-btn:active { transform: scale(0.97); box-shadow: 0 4px 15px rgba(124,92,252,0.3); }
+
+        /* === İSTATİSTİKLER ALT PANEL === */
+        .bottom-stats {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+        }
+        .bottom-stats h4 {
+            font-size: 12px; font-weight: 700; letter-spacing: 2px;
+            color: var(--muted); text-transform: uppercase; margin-bottom: 14px;
+        }
+        .bottom-stats-grid {
+            display: grid; grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px; text-align: center;
+        }
+        .bstat-item .bval {
+            font-family: 'Space Mono', monospace;
+            font-size: 20px; font-weight: 700;
+        }
+        .bstat-item .blbl {
+            font-size: 10px; color: var(--muted); font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px;
+        }
+        #stat-dogru { color: var(--green); }
+        #stat-yanlis { color: var(--accent2); }
+        #stat-oran { color: var(--yellow); }
+
+        /* === GAME OVER OVERLAY === */
+        #game-over {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(10,10,15,0.92);
+            backdrop-filter: blur(20px);
+            flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; padding: 30px;
+        }
+        .go-inner {
+            background: var(--surface);
+            border: 1px solid rgba(124,92,252,0.3);
+            border-radius: 28px;
+            padding: 40px 30px;
+            text-align: center;
+            width: 100%; max-width: 320px;
+            position: relative; overflow: hidden;
+        }
+        .go-inner::before {
+            content: '';
+            position: absolute; top: -80px; left: 50%;
+            transform: translateX(-50%);
+            width: 200px; height: 200px;
+            background: radial-gradient(circle, rgba(124,92,252,0.2), transparent 70%);
+        }
+        .go-emoji { font-size: 60px; margin-bottom: 10px; }
+        #go-title {
+            font-size: 22px; font-weight: 900; color: var(--yellow);
+            margin-bottom: 8px;
+        }
+        .go-score-lbl { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+        #son-puan {
+            font-family: 'Space Mono', monospace;
+            font-size: 52px; font-weight: 700;
+            background: linear-gradient(135deg, var(--yellow), var(--accent2));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #tekrar-btn {
+            margin-top: 24px;
+            width: 100%;
+            background: linear-gradient(135deg, var(--accent), #5a3fcc);
+            color: white; border: none;
+            padding: 16px;
+            font-family: 'Outfit', sans-serif;
+            font-size: 16px; font-weight: 700;
+            border-radius: 14px; cursor: pointer;
+            box-shadow: 0 6px 20px rgba(124,92,252,0.4);
+        }
+        #tekrar-btn:active { transform: scale(0.97); }
+
+        /* === TIMER DANGER === */
+        @keyframes pulse-danger { 50% { opacity: 0.4; } }
+        .danger { animation: pulse-danger 0.8s infinite; color: var(--accent2) !important; }
+        .waiting { color: var(--yellow) !important; }
+    </style>
+</head>
+<body>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="game-over">
+        <div class="go-inner">
+            <div class="go-emoji">🎸</div>
+            <div id="go-title">Süre Bitti!</div>
+            <div class="go-score-lbl" style="margin-top:20px;">Toplam Puan</div>
+            <div id="son-puan">0</div>
+            <button id="tekrar-btn" onclick="tekrarOyna()">Tekrar Oyna 🔁</button>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <div class="app-header">
+        <div class="app-logo"><span>🎸</span> GuitarNote</div>
+        <div style="font-size:12px; color:var(--muted); font-weight:600;">v9</div>
+    </div>
+
+    <!-- MODE TABS -->
+    <div class="mode-scroll">
+        <button class="mode-tab active" id="btn-serbest" onclick="modDegistir('serbest')">🎵 Serbest</button>
+        <button class="mode-tab" id="btn-egzersiz" onclick="modDegistir('egzersiz')">📚 Egzersiz</button>
+        <button class="mode-tab" id="btn-zaman" onclick="modDegistir('zaman')">⏱ Zamana Karşı</button>
+        <button class="mode-tab" id="btn-tepki" onclick="modDegistir('tepki')">⚡ Hızlı Tepki</button>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-area">
+
+        <!-- STATS ROW -->
+        <div class="stats-row">
+            <div class="stat-card stat-puan">
+                <div class="val" id="score-val">0</div>
+                <div class="lbl">Puan</div>
+            </div>
+            <div class="stat-card stat-kombo">
+                <div class="val">x<span id="combo-val">1</span></div>
+                <div class="lbl">Kombo</div>
+            </div>
+            <div class="stat-card stat-sure" id="timer-display">
+                <div class="val" id="time-val">60</div>
+                <div class="lbl">Saniye</div>
+            </div>
+            <div class="stat-card" id="empty-stat" style="background:transparent; border:none;"></div>
+        </div>
+
+        <!-- HEDEF NOTA -->
+        <div class="target-card" id="target-box">
+            <div class="target-lbl">Hedef Nota</div>
+            <div class="target-note-display" id="target-note">?</div>
+            <div class="next-notes-row" id="next-notes">Sıradaki: —</div>
+        </div>
+
+        <!-- ŞU AN ÇALINAN -->
+        <div class="current-card">
+            <div class="current-lbl">📡 Şu An Çaldığın</div>
+            <div class="staff-wrap">
+                <svg viewBox="0 -15 150 110" id="staff-svg">
+                    <line x1="10" y1="20" x2="140" y2="20" stroke="#bbb" stroke-width="1.5"/>
+                    <line x1="10" y1="30" x2="140" y2="30" stroke="#bbb" stroke-width="1.5"/>
+                    <line x1="10" y1="40" x2="140" y2="40" stroke="#bbb" stroke-width="1.5"/>
+                    <line x1="10" y1="50" x2="140" y2="50" stroke="#bbb" stroke-width="1.5"/>
+                    <line x1="10" y1="60" x2="140" y2="60" stroke="#bbb" stroke-width="1.5"/>
+                    <text x="10" y="55" fill="#999" font-size="45" font-family="serif">𝄞</text>
+                    <g id="dynamic-note" style="display:none;">
+                        <line x1="68" y1="70" x2="92" y2="70" stroke="#7c5cfc" stroke-width="2" id="ledger-70" style="display:none;"/>
+                        <line x1="68" y1="80" x2="92" y2="80" stroke="#7c5cfc" stroke-width="2" id="ledger-80" style="display:none;"/>
+                        <line x1="68" y1="90" x2="92" y2="90" stroke="#7c5cfc" stroke-width="2" id="ledger-90" style="display:none;"/>
+                        <line x1="68" y1="10" x2="92" y2="10" stroke="#7c5cfc" stroke-width="2" id="ledger-10" style="display:none;"/>
+                        <line x1="68" y1="0"  x2="92" y2="0"  stroke="#7c5cfc" stroke-width="2" id="ledger-0"  style="display:none;"/>
+                        <text x="55" y="40" fill="#7c5cfc" font-size="20" font-weight="bold" id="sharp-sign" style="display:none;">#</text>
+                        <ellipse cx="80" cy="50" rx="6" ry="4.5" fill="#7c5cfc" transform="rotate(-15 80 50)" id="note-head"/>
+                        <line x1="85" y1="50" x2="85" y2="20" stroke="#7c5cfc" stroke-width="1.5" id="note-stem"/>
+                    </g>
+                </svg>
+            </div>
+            <div class="current-note-big" id="current-note">—</div>
+            <div class="progress-wrap">
+                <div id="progress-bar"></div>
+            </div>
+        </div>
+
+        <!-- EGZERSİZ AYARI -->
+        <div class="settings-card" id="egzersiz-ayar">
+            <div class="setting-row">
+                <div class="setting-lbl"><span>🎵</span> Egzersiz Kalıbı</div>
+                <select id="kalip-secim" onchange="kalipDegistir()">
+                    <option value="ileri">Sıralı İleri (Do, Re, Mi, Fa…)</option>
+                    <option value="geri">Sıralı Geri (Do, Si, La, Sol…)</option>
+                    <option value="atla1">1 Atlayarak (Do-Mi, Re-Fa…)</option>
+                    <option value="atla2">2 Atlayarak (Do-Fa, Re-Sol…)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- GÜRÜLTÜ FİLTRESİ -->
+        <div class="settings-card">
+            <div class="setting-row">
+                <div class="setting-lbl">
+                    <span>🎚️</span> Gürültü Filtresi
+                    <span style="margin-left:auto; font-family:'Space Mono',monospace; color:var(--accent);" id="gate-val">6</span>
+                </div>
+                <input type="range" id="noise-gate" min="1" max="15" value="6" oninput="guncelleFiltre(this.value)">
+            </div>
+        </div>
+
+        <!-- BAŞLA BUTONU -->
+        <button id="start-btn" onclick="basla()">Oyuna Başla 🎤</button>
+
+        <!-- ALT İSTATİSTİKLER -->
+        <div class="bottom-stats">
+            <h4>İstatistikler</h4>
+            <div class="bottom-stats-grid">
+                <div class="bstat-item">
+                    <div class="bval" id="stat-dogru">0</div>
+                    <div class="blbl">✅ Doğru</div>
+                </div>
+                <div class="bstat-item">
+                    <div class="bval" id="stat-yanlis">0</div>
+                    <div class="blbl">❌ Yanlış</div>
+                </div>
+                <div class="bstat-item">
+                    <div class="bval" id="stat-oran">%100</div>
+                    <div class="blbl">🎯 Başarı</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const hedefNotalar = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"];
+        const tumNotalar = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+
+        const midiToStaff = {
+            40: [90, 0], 41: [90, 1], 42: [85, 0], 43: [85, 1],
+            44: [80, 1], 45: [80, 0], 46: [75, 1], 47: [75, 0],
+            48: [70, 0], 49: [70, 1], 50: [65, 0], 51: [65, 1],
+            52: [60, 0], 53: [55, 0], 54: [55, 1], 55: [50, 0],
+            56: [50, 1], 57: [45, 0], 58: [45, 1], 59: [40, 0],
+            60: [35, 0], 61: [35, 1], 62: [30, 0], 63: [30, 1],
+            64: [25, 0], 65: [20, 0], 66: [20, 1], 67: [15, 0],
+            68: [15, 1], 69: [10, 0], 70: [10, 1], 71: [5, 0],
+            72: [0, 0],  73: [0, 1],  74: [-5, 0], 75: [-5, 1],
+            76: [-10,0]
+        };
+
+        const egzersizKaliplari = {
+            "ileri": ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si", "Do"],
+            "geri": ["Do", "Si", "La", "Sol", "Fa", "Mi", "Re", "Do"],
+            "atla1": ["Do", "Mi", "Re", "Fa", "Mi", "Sol", "Fa", "La", "Sol", "Si", "La", "Do", "Si", "Re"],
+            "atla2": ["Do", "Fa", "Re", "Sol", "Mi", "La", "Fa", "Si", "Sol", "Do"]
+        };
+
+        let audioContext = null, analyser = null, dataArray = null;
+        let aktifMod = 'serbest', gecerliHedef = "", beklemede = false, oyunAktif = false;
+        let aktifDizi = [], diziIndex = 0, ilkNotaBekleniyor = false;
+        let puan = 0, kombo = 1, dogruSayisi = 0, yanlisSayisi = 0;
+        let kalanSure = 60, timerInterval, notaSormaZamani = 0;
+        let ardisikDogruluk = 0;
+        const GEREKLI_KARARLILIK = 50;
+        let sesEsigi = 0.06;
+
+        function guncelleFiltre(deger) {
+            document.getElementById('gate-val').innerText = deger;
+            sesEsigi = deger / 100;
+        }
+
+        function modDegistir(mod) {
+            if (oyunAktif && aktifMod !== mod) {
+                if (!confirm("Baştan başlarsın. Emin misin?")) return;
+            }
+            aktifMod = mod;
+            document.querySelectorAll('.mode-tab').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('btn-' + mod).classList.add('active');
+
+            const timer = document.getElementById('timer-display');
+            const empty = document.getElementById('empty-stat');
+            if (mod === 'zaman' || mod === 'tepki') {
+                timer.style.display = 'block'; empty.style.display = 'none';
+            } else {
+                timer.style.display = 'none'; empty.style.display = 'block';
+            }
+
+            if (mod === 'egzersiz') {
+                document.getElementById('egzersiz-ayar').style.display = 'flex';
+                document.getElementById('next-notes').style.display = 'block';
+                kalipDegistir();
+            } else {
+                document.getElementById('egzersiz-ayar').style.display = 'none';
+                document.getElementById('next-notes').style.display = 'none';
+            }
+            if (oyunAktif) tekrarOyna();
+        }
+
+        function kalipDegistir() {
+            aktifDizi = egzersizKaliplari[document.getElementById('kalip-secim').value];
+            diziIndex = 0;
+            if (oyunAktif && aktifMod === 'egzersiz') yeniHedefSec();
+        }
+
+        async function basla() {
+            if (audioContext) { tekrarOyna(); return; }
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser(); analyser.fftSize = 2048;
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const microphone = audioContext.createMediaStreamSource(stream);
+                microphone.connect(analyser);
+                dataArray = new Float32Array(analyser.frequencyBinCount);
+                document.getElementById('start-btn').style.display = 'none';
+                if (aktifMod === 'egzersiz') kalipDegistir();
+                tekrarOyna(); dinle();
+            } catch (err) { alert("Mikrofon erişim hatası! Lütfen izin verin."); }
+        }
+
+        function tekrarOyna() {
+            document.getElementById('game-over').style.display = 'none';
+            puan = 0; kombo = 1; dogruSayisi = 0; yanlisSayisi = 0; diziIndex = 0;
+            guncelleArayuz(); oyunAktif = true; clearInterval(timerInterval);
+            if (aktifMod === 'zaman' || aktifMod === 'tepki') {
+                ilkNotaBekleniyor = true;
+                document.getElementById('time-val').classList.add('waiting');
+                kalanSure = 60; document.getElementById('time-val').innerText = kalanSure;
+            }
+            yeniHedefSec();
+        }
+
+        function oyunBitir(mesaj = "Süre Bitti!") {
+            oyunAktif = false; clearInterval(timerInterval);
+            document.getElementById('game-over').style.display = 'flex';
+            document.getElementById('go-title').innerText = mesaj;
+            document.getElementById('son-puan').innerText = puan;
+        }
+
+        function yeniHedefSec() {
+            if (!oyunAktif) return;
+            if (aktifMod === 'egzersiz') {
+                if (diziIndex >= aktifDizi.length) { oyunBitir("Egzersiz Tamamlandı! 🏆"); return; }
+                gecerliHedef = aktifDizi[diziIndex];
+                let gelecek = aktifDizi.slice(diziIndex + 1, diziIndex + 4);
+                document.getElementById('next-notes').innerText = gelecek.length > 0 ? "Sıradaki: " + gelecek.join(" ➔ ") : "Son Nota!";
+            } else {
+                let yeniHedef;
+                do { yeniHedef = hedefNotalar[Math.floor(Math.random() * hedefNotalar.length)]; } while (yeniHedef === gecerliHedef);
+                gecerliHedef = yeniHedef;
+            }
+            ardisikDogruluk = 0;
+            document.getElementById('progress-bar').style.width = "0%";
+            document.getElementById('target-note').innerText = gecerliHedef;
+            document.getElementById('target-box').classList.remove('correct');
+            notaSormaZamani = Date.now();
+        }
+
+        function dinle() {
+            if (!oyunAktif) { requestAnimationFrame(dinle); return; }
+            analyser.getFloatTimeDomainData(dataArray);
+            const frequency = autoCorrelate(dataArray, audioContext.sampleRate);
+
+            if (frequency > -1 && !beklemede) {
+                const notaData = getNoteDataFromFrequency(frequency);
+                const el = document.getElementById('current-note');
+                el.innerText = notaData.name;
+                el.classList.add('active');
+                guncelleDizek(notaData.midi);
+
+                if (notaData.name === gecerliHedef) {
+                    ardisikDogruluk++;
+                    document.getElementById('progress-bar').style.width = (ardisikDogruluk / GEREKLI_KARARLILIK) * 100 + "%";
+                    if (ardisikDogruluk >= GEREKLI_KARARLILIK) basariliUyes();
+                } else {
+                    ardisikDogruluk = 0; document.getElementById('progress-bar').style.width = "0%";
+                }
+            } else if (!beklemede) {
+                document.getElementById('current-note').classList.remove('active');
+                document.getElementById('dynamic-note').style.display = 'none';
+                ardisikDogruluk = 0; document.getElementById('progress-bar').style.width = "0%";
+            }
+            requestAnimationFrame(dinle);
+        }
+
+        function guncelleDizek(midiNo) {
+            const dizekData = midiToStaff[midiNo];
+            const notaGrubu = document.getElementById('dynamic-note');
+            if (!dizekData) { notaGrubu.style.display = 'none'; return; }
+            notaGrubu.style.display = 'block';
+            const y = dizekData[0], isSharp = dizekData[1];
+            document.getElementById('note-head').setAttribute('cy', y);
+            const stem = document.getElementById('note-stem');
+            if (y >= 40) { stem.setAttribute('y1', y); stem.setAttribute('y2', y - 28); stem.setAttribute('x1', 85); stem.setAttribute('x2', 85); }
+            else { stem.setAttribute('y1', y); stem.setAttribute('y2', y + 28); stem.setAttribute('x1', 75); stem.setAttribute('x2', 75); }
+            const sharp = document.getElementById('sharp-sign');
+            if (isSharp) { sharp.setAttribute('y', y + 6); sharp.style.display = 'block'; } else { sharp.style.display = 'none'; }
+            [70, 80, 90, 10, 0].forEach(ly => {
+                const line = document.getElementById('ledger-' + ly);
+                if (line) line.style.display = ((ly >= 70 && y >= ly) || (ly <= 10 && y <= ly)) ? 'block' : 'none';
+            });
+        }
+
+        function basariliUyes() {
+            beklemede = true;
+            let gecenSure = (Date.now() - notaSormaZamani) / 1000;
+            if (ilkNotaBekleniyor && aktifMod === 'zaman') {
+                ilkNotaBekleniyor = false;
+                document.getElementById('time-val').classList.remove('waiting');
+                timerInterval = setInterval(() => {
+                    kalanSure--; document.getElementById('time-val').innerText = kalanSure;
+                    if (kalanSure <= 5) document.getElementById('time-val').classList.add('danger');
+                    if (kalanSure <= 0) oyunBitir();
+                }, 1000);
+            }
+            dogruSayisi++; if (aktifMod === 'egzersiz') diziIndex++;
+            puan += 10 * kombo; if (gecenSure < 4.0) kombo++; else kombo = 1;
+            guncelleArayuz();
+            document.getElementById('progress-bar').style.width = "100%";
+            document.getElementById('target-box').classList.add('correct');
+            document.getElementById('target-note').innerText = "HARİKA! 🎉";
+            setTimeout(() => { beklemede = false; yeniHedefSec(); }, 1200);
+        }
+
+        function guncelleArayuz() {
+            document.getElementById('score-val').innerText = puan;
+            document.getElementById('combo-val').innerText = kombo;
+            document.getElementById('stat-dogru').innerText = dogruSayisi;
+            document.getElementById('stat-yanlis').innerText = yanlisSayisi;
+            let oran = (dogruSayisi + yanlisSayisi) > 0 ? Math.round((dogruSayisi / (dogruSayisi + yanlisSayisi)) * 100) : 100;
+            const oranEl = document.getElementById('stat-oran');
+            oranEl.innerText = "%" + oran;
+            oranEl.style.color = oran < 50 ? "#fc5c7d" : (oran < 80 ? "#ffd166" : "#2ede8f");
+        }
+
+        function getNoteDataFromFrequency(frequency) {
+            const noteNum = 12 * (Math.log(frequency / 440) / Math.log(2));
+            const midiNote = Math.round(noteNum) + 69;
+            const noteIndex = midiNote % 12;
+            return { name: tumNotalar[noteIndex], midi: midiNote };
+        }
+
+        function autoCorrelate(buf, sampleRate) {
+            let SIZE = buf.length; let rms = 0;
+            for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+            rms = Math.sqrt(rms / SIZE);
+            if (rms < sesEsigi) return -1;
+            let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+            for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+            for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+            buf = buf.slice(r1, r2); SIZE = buf.length;
+            let c = new Array(SIZE).fill(0);
+            for (let i = 0; i < SIZE; i++) for (let j = 0; j < SIZE - i; j++) c[i] = c[i] + buf[j] * buf[j + i];
+            let d = 0; while (c[d] > c[d + 1]) d++;
+            let maxval = -1, maxpos = -1;
+            for (let i = d; i < SIZE; i++) { if (c[i] > maxval) { maxval = c[i]; maxpos = i; } }
+            return sampleRate / maxpos;
+        }
+
+        // Init stats visibility
+        document.getElementById('empty-stat').style.display = 'block';
+
+        // PWA Service Worker
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>
